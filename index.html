@@ -234,12 +234,16 @@ const ready = inClaude ? window.claude.use("sample").then(s => sample = s) : Pro
 let local = null, localId = "", worker = null;
 const status = t => $("status").textContent = t;
 // счётчик: чтобы было видно, что загрузка идёт, и где она встала
-function watch(){
+const STALL = +(window.OM_STALL || 90000);
+function watch(fail){
   const start = Date.now();
   let step = "Запускаю модель…", since = start;
-  const show = () => status(step + " (" + Math.round((Date.now() - start) / 1000) + " с)" + (Date.now() - since > 60000 ? ". Давно без изменений: проверь интернет или пришли скриншот." : ""));
-  const timer = setInterval(show, 1000); show();
-  return {set(t){ if (t !== step) { step = t; since = Date.now(); show(); } }, stop(){ clearInterval(timer); status(""); }};
+  const show = () => {
+    status(step + " (" + Math.round((Date.now() - start) / 1000) + " с)");
+    if (/^(Запускаю|Загрузка)/.test(step) && Date.now() - since > STALL) { clearInterval(timer); fail({message:"Модель не скачивается. Переключись на другую сеть или включи либо выключи VPN, затем нажми «Повторить»."}); }
+  };
+  const timer = setInterval(() => show(), 1000); setTimeout(() => show(), 0);
+  return {set(t){ if (t !== step) { step = t; since = Date.now(); show(); } }, stop(){ if (!this.done) { this.done = true; clearInterval(timer); status(""); } }};
 }
 async function onGpu(messages, {signal, onText, maxTokens, note}){
   const adapter = await navigator.gpu?.requestAdapter();
@@ -301,9 +305,13 @@ function onCpu(messages, {signal, onText, note}){
   });
 }
 async function onPhone(messages, opts = {}){
-  const w = watch();
-  try { return await phone(messages, {...opts, note: w.set, onText: u => { w.stop(); opts.onText?.(u); }}); }
-  finally { w.stop(); }
+  let fail, dead = false, w;
+  const stalled = new Promise((_, reject) => fail = reject);
+  w = watch(fail);
+  const stop = new Promise(resolve => opts.signal?.addEventListener("abort", () => resolve({text:""}), {once:true}));
+  try {
+    return await Promise.race([stalled, stop, phone(messages, {...opts, note: w.set, onText: u => { if (dead) return; w.stop(); opts.onText?.(u); }})]);
+  } finally { dead = true; w.stop(); }
 }
 async function phone(messages, opts){
   if (opts.images?.length) throw {message:"Модель в телефоне не видит фото и видео. "};
