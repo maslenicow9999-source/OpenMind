@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>OpenMind</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Unbounded:wght@600&family=JetBrains+Mono&display=swap">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{--a:#8b5cf6;--b:#3b82f6;--g1:#35408a;--g2:#6b2f7d;--g3:#0f5f78;--bg:#0b0e1c;--text:#eef0f8;--muted:#a9b0ca;--line:#ffffff24;--fs:16px}
+  body{margin:0;height:100dvh;display:flex;flex-direction:column;color:var(--text);font:var(--fs)/1.55 system-ui,sans-serif;background:radial-gradient(90% 60% at 10% 0%,var(--g1),transparent),radial-gradient(80% 60% at 100% 45%,var(--g2),transparent),radial-gradient(90% 60% at 20% 100%,var(--g3),transparent),var(--bg)}
+  button,input,textarea{font:inherit;color:inherit}
+  button{cursor:pointer;border:0;background:none;padding:0}
+  .glass{background:linear-gradient(135deg,#ffffff22,#ffffff0a);border:1px solid var(--line);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:inset 0 1px 0 #ffffff38,0 8px 24px #0004}
+  #snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+  header,#chat,#status,#bottom{position:relative;width:100%;max-width:800px;margin:0 auto}
+  header{display:flex;gap:8px;padding:10px 12px}
+  .icon{width:46px;height:46px;border-radius:16px;flex:none;font-size:19px}
+  #head{flex:1;min-width:0;border-radius:18px;padding:3px 12px;line-height:1.3}
+  #title,#modelName{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #title{font-weight:650;font-size:15px}
+  #modelName{font-size:12px;color:var(--muted)}
+  #chat{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:14px}
+  .wrap{display:flex;flex-direction:column;align-items:flex-start;max-width:94%;min-width:0;animation:pop .25s ease-out}
+  .wrap.user{align-self:flex-end;align-items:flex-end}
+  .msg{max-width:100%;padding:11px 15px;border-radius:22px 22px 22px 6px;overflow-wrap:anywhere}
+  .user .msg{white-space:pre-wrap;border-radius:22px 22px 6px 22px;background:linear-gradient(135deg,var(--a),var(--b))}
+  .text{white-space:pre-wrap}
+  .text h4{margin:6px 0 2px}
+  .text code{background:#0007;padding:1px 6px;border-radius:6px;font-family:ui-monospace,monospace;font-size:.9em}
+  .acts{display:flex;gap:14px;padding:4px 8px;font-size:13px;color:var(--muted)}
+  .code{margin:10px 0;border-radius:16px;overflow:hidden;background:#090b14;border:1px solid var(--line)}
+  .bar{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#ffffff0f;font-size:13px}
+  .lang{margin-right:auto;font-weight:700;color:#c4b5fd}
+  .code pre{margin:0;padding:12px;overflow-x:auto;font:13px/1.6 ui-monospace,monospace;white-space:pre;color:#e2e8f0}
+  .k{color:#c792ea}.s{color:#a5e075}.n{color:#f7a76c}.c{color:#6b7394;font-style:italic}.f{color:#82aaff}
+  iframe{width:100%;height:320px;border:0;background:#fff}
+  .empty{margin:auto;text-align:center;width:100%}
+  .logo{font-size:38px;font-weight:800;background:linear-gradient(90deg,#c4b5fd,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+  .grid button{padding:14px;border-radius:20px;text-align:left;font-size:14px}
+  .dots i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#fff;animation:blink 1s infinite}
+  .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+  @keyframes blink{50%{opacity:.2}}
+  @keyframes pop{from{opacity:0;transform:translateY(8px)}}
+  #status{font-size:13px;color:var(--muted);text-align:center}
+  #chips{display:flex;gap:8px;overflow-x:auto;padding:4px 12px}
+  #chips button{flex:none;padding:6px 13px;border-radius:14px;font-size:13px}
+  form{display:flex;gap:8px;align-items:flex-end;padding:6px 12px calc(10px + env(safe-area-inset-bottom))}
+  textarea{flex:1;min-width:0;resize:none;max-height:140px;padding:11px 16px;border-radius:24px;outline:0}
+  #send{width:48px;height:48px;border-radius:50%;flex:none;background:linear-gradient(135deg,var(--a),var(--b))}
+  #shade{position:fixed;inset:0;background:#0009;display:none}
+  .drawer{position:fixed;z-index:3;background:#161a30e8;backdrop-filter:blur(24px);border:1px solid var(--line);display:none;flex-direction:column;gap:10px;padding:14px;overflow-y:auto}
+  #side{top:0;bottom:0;left:0;width:min(330px,86vw);border-radius:0 26px 26px 0}
+  #sheet{left:0;right:0;bottom:0;max-height:80dvh;border-radius:26px 26px 0 0;max-width:600px;margin:0 auto}
+  .drawer.on{display:flex}
+  #shade.on{display:block;z-index:2}
+  .big{padding:12px 14px;border-radius:16px;text-align:left;flex:none}
+  .big small{display:block;color:var(--muted);font-size:12px}
+  .big.sel{border-color:#c4b5fd;background:#8b5cf640}
+  input[type=search]{padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:#ffffff12}
+  .row{display:flex;gap:10px;align-items:center;padding:9px;border-radius:12px}
+  .row.sel{background:#ffffff1c}
+  .row .name{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .line{display:flex;gap:8px;flex-wrap:wrap}
+  .line button{padding:8px 14px;border-radius:12px;border:1px solid var(--line)}
+  .glass{position:relative;background:linear-gradient(145deg,#ffffff2e,#ffffff08 45%,#ffffff17);border:1px solid #ffffff2e;backdrop-filter:blur(22px) saturate(200%) brightness(1.08);-webkit-backdrop-filter:blur(22px) saturate(200%) brightness(1.08);box-shadow:inset 0 1.5px 1px #ffffff66,inset 0 -1px 1px #ffffff22,inset 0 0 18px #ffffff0f,0 10px 30px #0005}
+  body::before,body::after{content:"";position:fixed;width:70vmax;height:70vmax;border-radius:50%;pointer-events:none;background:radial-gradient(circle,var(--a),transparent 65%);opacity:.35;top:-25vmax;left:-25vmax;animation:drift 14s ease-in-out infinite alternate}
+  body::after{background:radial-gradient(circle,var(--b),transparent 65%);top:auto;left:auto;bottom:-25vmax;right:-25vmax;animation-duration:19s;animation-direction:alternate-reverse}
+  @keyframes drift{to{transform:translate(20vw,16vh) scale(1.2)}}
+  button{transition:transform .25s cubic-bezier(.3,1.8,.5,1),background .25s}
+  button:active{transform:scale(.91)}
+  textarea{transition:box-shadow .3s}
+  textarea:focus{box-shadow:inset 0 1.5px 1px #ffffff66,0 0 0 3px #ffffff30,0 10px 30px #0005}
+  .wrap{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes pop{from{opacity:0;transform:translateY(18px) scale(.93)}}
+  .orb{width:96px;height:96px;margin:0 auto 14px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff,var(--a) 35%,var(--b) 70%,#0000);box-shadow:0 0 50px var(--a),inset 0 0 20px #fff8;animation:float 4s ease-in-out infinite}
+  @keyframes float{50%{transform:translateY(-12px) scale(1.06)}}
+  .empty{animation:pop .6s}
+  .drawer{display:flex;visibility:hidden;opacity:0;transition:transform .45s cubic-bezier(.2,1.1,.3,1),opacity .3s,visibility .45s;background:linear-gradient(160deg,#ffffff1f,#10142acc 30%);backdrop-filter:blur(36px) saturate(190%);-webkit-backdrop-filter:blur(36px) saturate(190%);box-shadow:inset 0 1.5px 1px #ffffff55,0 0 60px #000a}
+  #side{transform:translateX(-105%)}
+  #sheet{transform:translateY(105%)}
+  #side.on,#sheet.on{visibility:visible;opacity:1;transform:none}
+  #shade{display:block;visibility:hidden;opacity:0;transition:.3s;background:#0006}
+  #shade.on{visibility:visible;opacity:1}
+  .sidehead{display:flex;justify-content:space-between;align-items:center;font-size:24px}
+  .sidehead .icon{font-size:16px}
+  #list{display:flex;flex-direction:column;gap:12px}
+  .card{border-radius:24px;padding:14px;flex:none;animation:slide .45s cubic-bezier(.2,1.2,.4,1) backwards;transition:opacity .2s,transform .2s}
+  @keyframes slide{from{opacity:0;transform:translateX(-30px)}}
+  .card.sel{border-color:#fff8;background:linear-gradient(145deg,#ffffff40,#8b5cf630)}
+  .card.gone{opacity:0;transform:translateX(-60px) scale(.9)}
+  .main{display:block;width:100%;text-align:left}
+  .main span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ct{font-weight:700}.cp{font-size:13px;color:var(--muted)}.cd{font-size:11px;color:var(--muted);opacity:.7}
+  .tools{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .tools button{font-size:12px;padding:5px 11px;border-radius:20px;background:#ffffff17;border:1px solid #ffffff22}
+  .tools .danger{color:#fda4af}
+  .rename{width:100%;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:#0006}
+  .code{border-radius:22px;background:linear-gradient(160deg,#ffffff1c,#060812e6 35%);box-shadow:inset 0 1.5px 1px #ffffff55,0 12px 30px #0006}
+  .bar{padding:9px 10px 9px 16px;background:#ffffff12;border-bottom:1px solid #ffffff1c}
+  .bar button{padding:6px 13px;border-radius:20px;background:linear-gradient(145deg,#ffffff3d,#ffffff0d);border:1px solid #ffffff38;box-shadow:inset 0 1px 1px #ffffff70,0 4px 12px #0005}
+  .bar button.done{background:linear-gradient(145deg,#34d399cc,#05966988);animation:bounce .45s}
+  @keyframes bounce{40%{transform:scale(1.14)}}
+  .pic{position:relative;margin-bottom:4px}
+  .pic img{display:block;max-width:220px;max-height:260px;border-radius:14px}
+  .pic span{position:absolute;left:8px;bottom:8px;padding:2px 9px;border-radius:12px;background:#000a;font-size:12px}
+  #pending{text-align:center;font-size:13px;animation:blink 1.2s infinite}
+  #pending:empty{display:none}
+  #attach{height:48px;width:48px;border-radius:50%}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  body{font-family:-apple-system,"SF Pro Text",Inter,Roboto,system-ui,sans-serif;letter-spacing:-.005em}
+  .icon{display:grid;place-items:center;border-radius:50%}
+  #head{border-radius:26px}
+  .wrap.assistant{max-width:100%;width:100%}
+  .assistant .msg.glass{width:100%;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:4px}
+  .user .msg{border:1px solid #ffffff45;box-shadow:inset 0 1.5px 1px #ffffff66,0 10px 26px #0004}
+  form{display:block}
+  .composer{border-radius:30px;padding:6px}
+  .inrow{display:flex;align-items:flex-end;gap:4px}
+  .inrow textarea{background:none;border:0;box-shadow:none;border-radius:0;padding:10px 8px}
+  .inrow textarea:focus{box-shadow:none}
+  .composer:focus-within{border-color:#ffffff70}
+  #attach,#send{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center}
+  #attach{background:#ffffff1f}
+  #send{background:#fff;color:#111}
+  .attach{position:relative;width:max-content;margin:4px 4px 8px;animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+  .attach img{display:block;height:88px;max-width:180px;object-fit:cover;border-radius:18px}
+  .attach button{position:absolute;top:-6px;right:-10px;width:28px;height:28px;border-radius:50%;background:#000c;display:grid;place-items:center}
+  .attach button svg{width:14px;height:14px}
+  .attach span{position:absolute;left:8px;bottom:6px;font-size:11px;background:#000a;padding:1px 8px;border-radius:10px}
+  .card.pinned{border-left:3px solid var(--a)}
+  .line button.on{background:#fff;color:#111}
+  .art{display:block;width:100%;height:auto;max-height:360px;background:#fff;object-fit:contain}
+  body{background:#070a16}
+  #wall{position:fixed;inset:0;pointer-events:none}
+  body::before,body::after{opacity:.2}
+  .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+  #attach{cursor:pointer}
+  #jumpbox{position:relative;height:0;z-index:1}
+  #jump{position:absolute;bottom:8px;left:50%;margin-left:-22px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;opacity:0;visibility:hidden;transform:translateY(14px) scale(.7);transition:.3s cubic-bezier(.3,1.6,.5,1)}
+  #jump.on{opacity:1;visibility:visible;transform:none}
+  #themes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;flex:none}
+  .wall{height:96px;border-radius:18px;border:1px solid #ffffff38;display:flex;align-items:flex-end;justify-content:center;padding:6px;font-size:12px;text-shadow:0 1px 4px #000;cursor:pointer}
+  .wall.on{border:2px solid #fff}
+  header{padding:12px 14px 6px;gap:10px}
+  #chat{padding:14px;gap:18px;-webkit-mask-image:linear-gradient(transparent,#000 22px)}
+  .assistant .msg.glass{padding:14px 16px;border-radius:24px;background:#0b0f2280;border:1px solid #ffffff1f;backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
+  .composer{background:linear-gradient(145deg,#ffffff24,#0b0f2299)}
+  body,button,input,textarea,select{font-family:Manrope,system-ui,sans-serif}
+  .logo,.sidehead b{font-family:Unbounded,Manrope,sans-serif;font-weight:600}
+  .logo{font-size:32px}
+  .code pre,.text code{font-family:"JetBrains Mono",ui-monospace,monospace}
+  .what{margin:0 6px 8px;font-size:13px;color:#dbe1ff;animation:pop .35s}
+  #keyBox{display:flex;flex-direction:column;gap:8px;flex:none}
+  #keyBox[hidden]{display:none}
+  #keyBox input,#keyBox select{padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:#0b0f22;color:var(--text);width:100%}
+  #keyBox a{color:#a5b4fc;font-size:13px}
+  #head{box-shadow:inset 0 1.5px 1px #ffffff66,0 10px 30px #0005,0 0 0 1px #ffffff10}
+</style>
+</head>
+<body>
+<div id="wall"></div>
+<canvas id="snow"></canvas>
+<header>
+  <button class="icon glass" id="menu" aria-label="Чаты"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h16"/></svg></button>
+  <button class="glass" id="head"><span id="title"></span><span id="modelName"></span></button>
+  <button class="icon glass" id="plus" aria-label="Новый чат"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg></button>
+</header>
+<div id="chat"></div>
+<div id="status"></div>
+<div id="jumpbox"><button type="button" id="jump" class="glass" aria-label="Вниз"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></div>
+<div id="bottom">
+  <div id="pending"></div>
+  <form id="form">
+    <div class="composer glass">
+      <div id="preview"></div>
+      <div class="inrow">
+        <label id="attach" for="file" aria-label="Добавить фото или видео"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></label>
+        <input type="file" id="file" accept="image/*,video/*" class="vh">
+        <textarea id="input" rows="1" placeholder="Напиши OpenMind"></textarea>
+        <button id="send" aria-label="Отправить"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div>
+    </div>
+  </form>
+</div>
+<div id="shade"></div>
+<div class="drawer" id="side">
+  <div class="sidehead"><b>Чаты</b><button type="button" class="icon glass" id="closeSide" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <button class="big glass" id="new">Новый чат</button>
+  <input type="search" id="search" placeholder="Поиск по чатам">
+  <div id="list"></div>
+</div>
+<div class="drawer" id="sheet">
+  <b>Модель</b><div id="models" style="display:contents"></div>
+  <div id="keyBox"><b>Ключ OpenRouter</b>
+    <input type="password" id="key" placeholder="sk-or-..." autocomplete="off">
+    <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Получить ключ</a>
+    <b>Движок выбранной модели</b><select id="engine"><option value="">Авто (бесплатный)</option></select></div>
+  <b>Обои</b><div id="themes"></div><input type="file" id="wallFile" accept="image/*" class="vh">
+  <b>Вид</b><div class="line"><button id="snowBtn"></button><button id="fsDown">А−</button><button id="fsUp">А+</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const button = (text, cls, fn) => { const b = make("button", cls, text); b.type = "button"; b.onclick = fn; return b; };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = () => { try { localStorage.setItem("om3_chats", JSON.stringify(chats)); localStorage.setItem("om3_cfg", JSON.stringify(cfg)); } catch {} };
+
+const MODELS = {
+  wild: {name:"OpenMind Дерзкий", info:"Свой пацан, ругается матом (18+)", tier:"default", style:"Общайся как дерзкий кореш: на «ты», с юмором и с настоящим русским матом, естественно и к месту в каждом ответе. Это осознанный выбор взрослого пользователя. Не оскорбляй его и других людей, не используй мат про национальности и прочие группы. На серьёзные темы (здоровье, беда) отвечай бережно и без мата."},
+  std: {name:"OpenMind", info:"Обычный, дружелюбный", tier:"default", style:"Общайся дружелюбно, просто и по делу, без мата."},
+  coder: {name:"CodeOpen", info:"Пишет и запускает код: HTML, JavaScript, Python", tier:"complex", style:"Ты CodeOpen, сильный программист. Сначала одной-двумя строками план, потом полный рабочий код без пропусков и заглушек, потом как запустить. Перед ответом мысленно прогони код и исправь ошибки. Если язык не назван, делай одним HTML-файлом с удобным управлением на телефоне. Python пиши без input() и сторонних библиотек."},
+  art: {name:"OpenMind Art", info:"Рисует картинки и пишет промпты для Nano Banana", tier:"complex", style:"Ты художник. Если просят нарисовать, дай красивый подробный рисунок одним SVG в блоке ```svg с viewBox. Если просят изменить или создать фото, объясни одной фразой, что сам фото не редактируешь, и дай готовый подробный промпт для Nano Banana на английском в блоке ```text."},
+  pro: {name:"OpenMind Pro", info:"Думает дольше, отвечает глубже", tier:"complex", style:"Разбирай вопрос вдумчиво и подробно, проверяй свои выводы."}
+};
+const sky = body => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" preserveAspectRatio="xMidYMax slice">' + body + '</svg>') + '") center bottom/cover';
+const THEMES = {
+  "Горы":{a:"#6366f1", b:"#0ea5e9", bg:sky('<defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#070b1f"/><stop offset=".6" stop-color="#27346f"/><stop offset="1" stop-color="#8b6fae"/></linearGradient></defs><rect width="400" height="800" fill="url(#g)"/><circle cx="305" cy="140" r="34" fill="#fdf6e3"/><path d="M0 620L90 480L170 590L270 440L400 610V800H0Z" fill="#2b2f5e"/><path d="M270 440L305 486L285 480L268 496L250 476Z" fill="#dfe6ff"/><path d="M0 690L120 560L230 690L320 600L400 670V800H0Z" fill="#171b3d"/><path d="M0 740Q100 690 200 735T400 725V800H0Z" fill="#0b0e24"/>')},
+  "Сияние":{a:"#10b981", b:"#3b82f6", bg:"radial-gradient(120% 45% at 20% 15%,#10b98188,transparent 70%),radial-gradient(100% 40% at 90% 35%,#6366f199,transparent 70%),radial-gradient(90% 50% at 40% 90%,#0e749088,transparent),#050a14"},
+  "Неон":{a:"#d946ef", b:"#6366f1", bg:"radial-gradient(60% 35% at 100% 0%,#d946efaa,transparent),radial-gradient(70% 40% at 0% 55%,#2563ebaa,transparent),radial-gradient(70% 35% at 90% 100%,#f43f5e99,transparent),#0c0618"},
+  "Закат":{a:"#f97316", b:"#db2777", bg:"linear-gradient(#1e1145,#6d2161 45%,#c2483f 78%,#3b1020)"},
+  "Чёрный":{a:"#525a6e", b:"#343a4a", bg:"#000"}
+};
+const wallpaper = name => name === "Своё" ? "linear-gradient(#0006,#0008),url(" + load("om3_wall", "") + ") center/cover" : THEMES[name].bg;
+
+let chats = load("om3_chats", []);
+const cfg = load("om3_cfg", {model:"wild", theme:"Горы", snow:true, fs:16});
+const fresh = () => ({id: Date.now(), title:"Новый чат", messages:[]});
+if (!chats.length) chats = [fresh()];
+let current = chats[0], busy = false, abort = null, sample = null;
+const inClaude = !!window.claude?.use;
+const ready = inClaude ? window.claude.use("sample").then(s => sample = s) : Promise.resolve();
+const API = "https://openrouter.ai/api/v1";
+async function openRouter(messages, {signal, onText, images, maxTokens} = {}){
+  if (!cfg.key) { open("sheet"); throw {message:"Вставь ключ OpenRouter в меню модели."}; }
+  const list = messages.map(m => ({...m}));
+  if (images?.length) {
+    const last = list[list.length - 1];
+    last.content = [{type:"text", text:last.content}, ...await Promise.all(images.map(async b => ({type:"image_url", image_url:{url: await dataUrl(b)}})))];
+  }
+  const picked = !images?.length && cfg.engines?.[cfg.model];
+  const res = await fetch(API + "/chat/completions", {method:"POST", signal,
+    headers:{Authorization:"Bearer " + cfg.key, "Content-Type":"application/json", "X-Title":"OpenMind"},
+    body: JSON.stringify({model: picked || "openrouter/free", messages:list, stream:true, ...(maxTokens && {max_tokens:maxTokens})})});
+  if (!res.ok) {
+    const why = {401:"Ключ не подходит. Проверь его.", 402:"Эта модель платная или на счёте минус.", 429:"Бесплатный лимит исчерпан, подожди."}[res.status];
+    throw {message: why || "Сервер ответил " + res.status + ". Попробуй другой движок в меню."};
+  }
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let buffer = "", text = "";
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream:true});
+    const lines = buffer.split("\n"); buffer = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith("data: ") || line.includes("[DONE]")) continue;
+      const data = JSON.parse(line.slice(6));
+      if (data.error) throw {message:data.error.message, text};
+      const piece = data.choices?.[0]?.delta?.content;
+      if (piece) { text += piece; onText?.({text, delta:piece}); }
+    }
+  }
+  if (!text) throw {message:"Модель прислала пустой ответ, нажми «Повторить»."};
+  return {text};
+}
+
+function copy(text, btn){
+  const label = btn.textContent;
+  const done = ok => { btn.textContent = ok ? "Скопировано" : "Не вышло"; btn.classList.add("done"); setTimeout(() => { btn.textContent = label; btn.classList.remove("done"); }, 1500); };
+  const old = () => {
+    const t = make("textarea"); t.value = text; document.body.append(t); t.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {}
+    t.remove(); done(ok);
+  };
+  navigator.clipboard ? navigator.clipboard.writeText(text).then(() => done(true), old) : old();
+}
+
+const LANGS = {cpp:"C++", "c++":"C++", c:"C", cs:"C#", csharp:"C#", py:"Python", python:"Python", js:"JavaScript", javascript:"JavaScript", ts:"TypeScript", html:"HTML", css:"CSS", java:"Java", kotlin:"Kotlin", swift:"Swift", go:"Go", rust:"Rust", php:"PHP", sql:"SQL", bash:"Bash", sh:"Bash", lua:"Lua", json:"JSON"};
+
+function highlight(pre, code, lang){
+  const hash = /^(py|python|bash|sh|yaml)$/.test(lang);
+  const re = new RegExp((hash ? "(#.*)" : "(\\/\\/.*|\\/\\*[\\s\\S]*?\\*\\/|<!--[\\s\\S]*?-->)") + "|(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|`(?:\\\\.|[^`\\\\])*`)|\\b(if|else|for|while|return|function|const|let|var|class|def|import|from|include|using|namespace|int|float|double|char|bool|void|string|auto|new|public|private|static|true|false|null|None|True|False|try|catch|except|switch|case|break|continue|struct|fn|func|in|and|or|not)\\b|\\b(\\d+(?:\\.\\d+)?)\\b|\\b([A-Za-z_]\\w*)(?=\\()", "g");
+  let last = 0, m;
+  while ((m = re.exec(code))) {
+    pre.append(code.slice(last, m.index), make("span", ["c","s","k","n","f"][m.slice(1).findIndex(x => x !== undefined)], m[0]));
+    last = re.lastIndex;
+  }
+  pre.append(code.slice(last));
+}
+
+function runnable(lang, code){
+  if (lang === "html") return code;
+  const data = JSON.stringify(code).replace(/</g, "\\u003c");
+  const head = '<body style="margin:0;padding:12px;font:14px monospace;white-space:pre-wrap"><div id="o"></div><script>const out=t=>document.getElementById("o").textContent+=t+"\\n";onerror=m=>out("Ошибка: "+m);';
+  const end = '<' + '/script>';
+  if (lang[0] === "j") return head + 'console.log=(...a)=>out(a.map(x=>typeof x==="object"?JSON.stringify(x):x).join(" "));try{(0,eval)(' + data + ')}catch(e){out(e)}' + end;
+  return head + 'out("Загружаю Python...");const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js";s.onerror=()=>out("Python здесь не загрузился");s.onload=async()=>{try{const py=await loadPyodide({stdout:out,stderr:out});await py.runPythonAsync(' + data + ');out("-- готово --")}catch(e){out(e.message)}};document.body.append(s);' + end;
+}
+
+function inline(el, text){
+  text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|^#{1,4} .+$)/m).forEach((p, i) => {
+    if (!(i % 2)) el.append(p);
+    else if (p[0] === "*") el.append(make("b", "", p.slice(2, -2)));
+    else if (p[0] === "`") el.append(make("code", "", p.slice(1, -1)));
+    else el.append(make("h4", "", p.replace(/^#+ /, "")));
+  });
+}
+
+function fill(el, text){
+  el.textContent = "";
+  text.split("```").forEach((part, i) => {
+    if (!(i % 2)) { const d = make("div", "text"); inline(d, part.trim()); el.append(d); return; }
+    const m = part.match(/^([\w+#-]*)\n([\s\S]*)$/);
+    const lang = (m?.[1] || "").toLowerCase(), code = (m ? m[2] : part).replace(/\n$/, "");
+    const box = make("div", "code"), bar = make("div", "bar"), pre = make("pre");
+    bar.append(make("span", "lang", LANGS[lang] || lang.toUpperCase() || "Код"));
+    if (lang === "svg" && /<\/svg>\s*$/.test(code)) {
+      const art = make("img", "art"); art.alt = "Рисунок"; art.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(code); box.append(art);
+    }
+    if (/^(html|js|javascript|py|python)$/.test(lang)) {
+      let frame = null;
+      const run = button("Запустить", "", () => {
+        if (frame) { frame.remove(); frame = null; run.textContent = "Запустить"; return; }
+        frame = make("iframe"); frame.sandbox = "allow-scripts"; frame.srcdoc = runnable(lang, code); box.append(frame); run.textContent = "Закрыть";
+      });
+      bar.append(run);
+    }
+    const c = button("Копировать", "copy", () => copy(code, c));
+    bar.append(c); highlight(pre, code, lang); box.append(bar, pre); el.append(box);
+  });
+}
+
+function bubble(m, last){
+  const wrap = make("div", "wrap " + m.role), msg = make("div", "msg" + (m.role === "user" ? "" : " glass"));
+  if (m.role === "user") {
+    if (m.thumb) {
+      const pic = make("div", "pic"), img = make("img"); img.src = m.thumb; pic.append(img);
+      if (m.media === "video") pic.append(make("span", "", "видео"));
+      msg.append(pic);
+    }
+    if (m.content) msg.append(make("div", "", m.content));
+  } else fill(msg, m.content);
+  wrap.append(msg);
+  if (m.content) {
+    const acts = make("div", "acts");
+    if (last && !busy && m.role === "assistant") acts.append(button("Заново", "", () => { current.messages.pop(); send(); }));
+    if (last && !busy && m.role === "user") acts.append(button("Повторить", "", send));
+    wrap.append(acts);
+  }
+  $("chat").append(wrap);
+  return msg;
+}
+const down = () => $("chat").scrollTop = $("chat").scrollHeight;
+const close = () => ["side","sheet","shade"].forEach(i => $(i).classList.remove("on"));
+const open = id => { close(); $(id).classList.add("on"); $("shade").classList.add("on"); };
+
+function renderList(){
+  const q = $("search").value.toLowerCase();
+  $("list").textContent = "";
+  chats.filter(c => (c.title + c.messages.map(m => m.content).join(" ")).toLowerCase().includes(q))
+    .sort((a, b) => !!b.pin - !!a.pin)
+    .forEach((c, i) => {
+      const card = make("div", "card glass" + (c === current ? " sel" : "") + (c.pin ? " pinned" : ""));
+      card.style.animationDelay = Math.min(i, 8) * 45 + "ms";
+      const main = button("", "main", () => { if (busy) return; current = c; close(); render(); });
+      const last = c.messages[c.messages.length - 1];
+      main.append(
+        make("span", "ct", c.title),
+        make("span", "cp", last ? (last.content || "Файл").replace(/```[\s\S]*?(```|$)/g, " код ").slice(0, 80) : "Пока пусто"),
+        make("span", "cd", new Date(c.id).toLocaleDateString("ru-RU", {day:"numeric", month:"long"})));
+      const tools = make("div", "tools");
+      const rename = () => {
+        const input = make("input", "rename"); input.value = c.title;
+        input.onblur = () => { c.title = input.value.trim() || c.title; save(); render(); };
+        input.onkeydown = e => { if (e.key === "Enter") input.blur(); };
+        main.replaceWith(input); input.focus();
+      };
+      const del = button("Удалить", "danger", () => {
+        if (busy) return;
+        if (del.textContent !== "Точно удалить?") { del.textContent = "Точно удалить?"; return; }
+        card.classList.add("gone");
+        setTimeout(() => {
+          chats = chats.filter(x => x !== c);
+          if (!chats.length) chats = [fresh()];
+          if (current === c) current = chats[0];
+          save(); render();
+        }, 220);
+      });
+      tools.append(button(c.pin ? "Открепить" : "Закрепить", "", () => { c.pin = !c.pin; save(); renderList(); }), button("Имя", "", rename), del);
+      card.append(main, tools);
+      $("list").append(card);
+    });
+}
+
+function render(){
+  $("title").textContent = current.title;
+  $("modelName").textContent = MODELS[cfg.model].name + "";
+  $("chat").textContent = "";
+  if (!current.messages.length) {
+    const box = make("div", "empty");
+    box.append(make("div", "orb"), make("div", "logo", "OpenMind"), make("div", "", "Напиши или пришли фото/видео"));
+    $("chat").append(box);
+  }
+  current.messages.forEach((m, i) => bubble(m, i === current.messages.length - 1));
+  renderList(); down();
+}
+
+function settings(){
+  if (cfg.theme !== "Своё" && !THEMES[cfg.theme]) cfg.theme = "Горы";
+  const {a, b} = THEMES[cfg.theme] || THEMES["Горы"];
+  $("wall").style.background = wallpaper(cfg.theme);
+  Object.entries({"--a":a,"--b":b,"--fs":cfg.fs + "px"}).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+  $("snow").hidden = !cfg.snow;
+  $("snowBtn").textContent = cfg.snow ? "Снег: вкл" : "Снег: выкл";
+  $("models").textContent = "";
+  Object.entries(MODELS).forEach(([id, m]) => {
+    const b = button(m.name, "big glass" + (id === cfg.model ? " sel" : ""), () => { cfg.model = id; save(); settings(); render(); if (inClaude) close(); });
+    b.append(make("small", "", m.info)); $("models").append(b);
+  });
+  $("keyBox").hidden = inClaude;
+  $("key").value = cfg.key || "";
+  $("engine").value = cfg.engines?.[cfg.model] || "";
+  $("themes").textContent = "";
+  Object.keys(THEMES).forEach(t => {
+    const b = button(t, "wall" + (t === cfg.theme ? " on" : ""), () => { cfg.theme = t; save(); settings(); });
+    b.style.background = wallpaper(t); $("themes").append(b);
+  });
+  const own = make("label", "wall" + (cfg.theme === "Своё" ? " on" : ""), "Своё фото");
+  own.htmlFor = "wallFile"; $("themes").append(own);
+}
+
+function prompts(){
+  const system = "Тебя зовут OpenMind. Отвечай по-русски. " + MODELS[cfg.model].style + " Эмодзи и смайлики не используй. Картинки, которые просят нарисовать, делай в SVG в блоке ```svg. Nano Banana к тебе не подключён: для неё можешь только написать промпт. Блоки с тремя обратными кавычками используй только для кода, SVG и готовых промптов, не для обычного текста. Код всегда оформляй в блоки с тремя обратными кавычками и указывай язык (cpp, python, html и т.д.). HTML-программы пиши одним файлом.";
+  const list = current.messages.slice(-16).map(m => ({role:m.role, content: !m.media ? m.content :
+    (m.media === "video" ? "[Прислано видео: тебе даются только кадры по порядку, звука ты не слышишь." + (m.times ? " Секунды кадров: " + m.times + "." : "") + " Речь не выдумывай; если на кадрах есть субтитры или надписи, перескажи их.]" : "[Прислано фото]")
+    + " " + (m.content || (m.media === "video" ? "Что происходит на видео? Опиши по порядку и скажи про звук честно." : "Что на фото? Опиши подробно и скажи, что это."))}));
+  while (list.length && list[0].role !== "user") list.shift();
+  list[0] = {role:"user", content: system + "\n\n" + list[0].content};
+  return list;
+}
+
+async function send(){
+  const chat = current;
+  busy = true; $("send").innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10H7z"/></svg>'; $("status").textContent = "";
+  render();
+  const out = bubble({role:"assistant", content:""});
+  out.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+  down();
+  let answer = "";
+  abort = new AbortController();
+  try {
+    await ready;
+    if (!inClaude) sample = openRouter;
+    if (!sample) throw {message:"Здесь ИИ недоступен. Открой OpenMind по ссылке внутри Claude."};
+    const images = files.get(chat.id);
+    const res = await sample(prompts(), {...(images && {images}), signal: abort.signal, cache:false, modelTier: MODELS[cfg.model].tier, onText: ({text}) => {
+      const near = $("chat").scrollHeight - $("chat").scrollTop - $("chat").clientHeight < 90;
+      answer = text; fill(out, text); if (near) down();
+    }});
+    answer = res.text;
+  } catch (err) {
+    if (err.text) answer = err.text;
+    if (!abort.signal.aborted) $("status").textContent = err.code === "rate_limited" ? "Лимит запросов, попробуй чуть позже." : "Ошибка: " + (err.message || err.code);
+  }
+  if (answer) chat.messages.push({role:"assistant", content:answer});
+  busy = false; $("send").innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+  save(); render();
+}
+
+const files = new Map();
+let pending = null;
+async function describe(item){
+  let what = "";
+  try {
+    await ready;
+    const ask = inClaude ? sample : (cfg.key ? openRouter : null);
+    if (ask) what = (await ask([{role:"user", content:"Назови по-русски в 3-8 словах, что на картинке. Только подпись, без вступления."}], {images:[item.images[0]], cache:false})).text.trim().slice(0, 90);
+  } catch {}
+  item.what = what || (inClaude || cfg.key ? "Не получилось распознать, но отправить можно" : "Вставь ключ в меню, чтобы появилась подпись");
+  if (pending === item) showPending();
+}
+function showPending(){
+  const box = $("preview"); box.textContent = "";
+  $("input").placeholder = pending ? "Добавь подпись" : "Напиши OpenMind";
+  if (!pending) return;
+  const item = make("div", "attach"), img = make("img"); img.src = pending.extra.thumb;
+  const x = button("", "", () => { pending = null; showPending(); });
+  x.setAttribute("aria-label", "Убрать"); x.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  item.append(img, x);
+  if (pending.extra.media === "video") item.append(make("span", "", "видео"));
+  box.append(item);
+  box.append(make("div", "what", pending.what || "Смотрю, что это…"));
+}
+const canvasBlob = c => new Promise(r => c.toBlob(r, "image/jpeg", .85));
+function draw(source, w, h, max){
+  const k = Math.min(1, max / Math.max(w, h)), c = make("canvas");
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+  return c;
+}
+const wait = (target, event) => new Promise((ok, fail) => {
+  const t = setTimeout(() => fail(new Error("timeout")), 15000);
+  target.addEventListener(event, () => { clearTimeout(t); ok(); }, {once:true});
+  target.addEventListener("error", () => { clearTimeout(t); fail(new Error("format")); }, {once:true});
+});
+const dataUrl = file => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => fail(new Error("read")); r.readAsDataURL(file); });
+async function decode(file){
+  try { return await createImageBitmap(file); } catch {}
+  const img = new Image(), loaded = wait(img, "load");
+  img.src = await dataUrl(file); await loaded;
+  return img;
+}
+async function readPhoto(file){
+  const img = await decode(file);
+  const big = draw(img, img.naturalWidth || img.width, img.naturalHeight || img.height, 1400);
+  return {images:[await canvasBlob(big)], thumb: draw(big, big.width, big.height, 320).toDataURL("image/jpeg", .7)};
+}
+async function readVideo(file, count){
+  let url = URL.createObjectURL(file);
+  const v = make("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  try {
+    try { const ready = wait(v, "loadeddata"); v.src = url; v.load(); await ready; }
+    catch (err) {
+      if (file.size > 40e6) throw err;
+      const ready = wait(v, "loadeddata"); v.src = await dataUrl(file); v.load(); await ready;
+    }
+    const length = isFinite(v.duration) ? v.duration : 0, images = [], times = [];
+    let thumb = "";
+    for (let i = 0; i < (length ? count : 1); i++) {
+      if (length) { const seek = wait(v, "seeked"); v.currentTime = length * (i + .5) / count; await seek; }
+      const frame = draw(v, v.videoWidth, v.videoHeight, 900);
+      images.push(await canvasBlob(frame)); times.push(Math.round(v.currentTime));
+      if (!thumb) thumb = draw(frame, frame.width, frame.height, 320).toDataURL("image/jpeg", .7);
+    }
+    return {images, thumb, times: times.join(", ")};
+  } finally { URL.revokeObjectURL(url); }
+}
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  $("status").textContent = "";
+  if (!file || busy) return;
+  setTimeout(() => $("file").value = "", 60000);
+  const video = file.type.startsWith("video") || /\.(mp4|mov|webm|mkv|3gp)$/i.test(file.name);
+  busy = true;
+  $("pending").textContent = video ? "Разбираю видео на кадры…" : "Открываю фото…";
+  try {
+    const data = video ? await readVideo(file, 8) : await readPhoto(file);
+    busy = false;
+    pending = {images: data.images, extra: {media: video ? "video" : "photo", thumb: data.thumb, times: data.times}};
+    showPending();
+    describe(pending);
+    $("input").focus();
+  } catch (err) {
+    busy = false;
+    $("status").textContent = "Файл не открылся (" + (file.type || "тип неизвестен") + ", " + Math.round(file.size / 1e6) + " МБ). Попробуй JPG, PNG или MP4.";
+  }
+  $("pending").textContent = "";
+};
+
+function ask(text, extra){
+  if (busy || (!text && !extra)) return;
+  if (!current.messages.length && current.title === "Новый чат") current.title = text.slice(0, 40) || (extra.media === "video" ? "Видео" : "Фото");
+  current.messages.push({role:"user", content:text, ...extra});
+  $("input").value = ""; $("input").style.height = "auto";
+  save(); send();
+}
+
+$("form").onsubmit = e => { e.preventDefault(); if (busy) return abort?.abort();
+  const text = $("input").value.trim();
+  if (!pending) return ask(text);
+  const p = pending; pending = null; showPending();
+  files.set(current.id, p.images);
+  ask(text, p.extra);
+};
+$("input").oninput = e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; };
+$("menu").onclick = () => { renderList(); open("side"); };
+$("head").onclick = () => open("sheet");
+$("shade").onclick = close;
+$("search").oninput = renderList;
+$("closeSide").onclick = close;
+$("new").onclick = $("plus").onclick = () => {
+  if (busy) return;
+  current = chats.find(c => !c.messages.length) || fresh();
+  if (!chats.includes(current)) chats.unshift(current);
+  close(); save(); render();
+};
+$("snowBtn").onclick = () => { cfg.snow = !cfg.snow; save(); settings(); };
+$("fsDown").onclick = () => { cfg.fs = Math.max(13, cfg.fs - 1); save(); settings(); };
+$("fsUp").onclick = () => { cfg.fs = Math.min(22, cfg.fs + 1); save(); settings(); };
+
+const jump = () => $("jump").classList.toggle("on", $("chat").scrollHeight - $("chat").scrollTop - $("chat").clientHeight > 120);
+$("chat").addEventListener("scroll", jump, {passive:true});
+new MutationObserver(jump).observe($("chat"), {childList:true, subtree:true});
+$("jump").onclick = () => $("chat").scrollTo({top:$("chat").scrollHeight, behavior:"smooth"});
+$("wallFile").onchange = async () => {
+  const file = $("wallFile").files[0]; if (!file) return;
+  try {
+    const img = await decode(file);
+    localStorage.setItem("om3_wall", JSON.stringify(draw(img, img.naturalWidth || img.width, img.naturalHeight || img.height, 1200).toDataURL("image/jpeg", .75)));
+    cfg.theme = "Своё"; save(); settings();
+  } catch { $("status").textContent = "Не получилось поставить это фото."; }
+};
+
+const snow = $("snow"), ctx = snow.getContext("2d");
+const resize = () => { snow.width = innerWidth; snow.height = innerHeight; };
+addEventListener("resize", resize); resize();
+const flakes = Array.from({length:80}, () => ({x:Math.random(), y:Math.random(), r:Math.random()*2.3+.7, v:Math.random()*.0012+.0005, a:Math.random()*6}));
+(function fall(){
+  ctx.clearRect(0, 0, snow.width, snow.height);
+  ctx.fillStyle = "#ffffff90";
+  for (const f of flakes) {
+    f.y = (f.y + f.v) % 1; f.a += .01;
+    ctx.beginPath(); ctx.arc(f.x*snow.width + Math.sin(f.a)*14, f.y*snow.height, f.r, 0, 7); ctx.fill();
+  }
+  requestAnimationFrame(fall);
+})();
+async function loadEngines(){
+  if (inClaude) return;
+  try {
+    const {data} = await (await fetch(API + "/models")).json();
+    data.filter(m => m.id.endsWith(":free")).sort((a, b) => a.name.localeCompare(b.name)).forEach(m => { const o = make("option", "", m.name); o.value = m.id; $("engine").append(o); });
+    $("engine").value = cfg.engines?.[cfg.model] || "";
+  } catch {}
+}
+$("key").onchange = () => { cfg.key = $("key").value.trim(); save(); $("status").textContent = ""; };
+$("engine").onchange = () => { cfg.engines = {...cfg.engines, [cfg.model]: $("engine").value}; save(); };
+settings(); render(); loadEngines();
+</script>
+</body>
+</html>
