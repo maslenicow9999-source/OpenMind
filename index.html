@@ -193,10 +193,12 @@
 </div>
 <div class="drawer" id="sheet">
   <b>Модель</b><div id="models" style="display:contents"></div>
-  <div id="keyBox"><b>Ключ OpenRouter</b>
+  <div id="keyBox"><b>Модель в телефоне (без ключа)</b>
+    <select id="size"><option value="Qwen2.5-1.5B-Instruct">Умнее, около 1 ГБ</option><option value="Qwen2.5-0.5B-Instruct">Лёгкая и слабее</option></select>
+    <b>Ключ OpenRouter (не обязательно)</b>
     <input type="password" id="key" placeholder="sk-or-..." autocomplete="off">
     <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Получить ключ</a>
-    <b>Движок выбранной модели</b><select id="engine"><option value="">Авто (бесплатный)</option></select></div>
+    <b>Бесплатная модель для режима с ключом</b><select id="engine"><option value="">Авто (бесплатный)</option></select></div>
   <b>Обои</b><div id="themes"></div><input type="file" id="wallFile" accept="image/*" class="vh">
   <b>Вид</b><div class="line"><button id="snowBtn"></button><button id="fsDown">А−</button><button id="fsUp">А+</button></div>
 </div>
@@ -225,13 +227,89 @@ const THEMES = {
 const wallpaper = name => name === "Своё" ? "linear-gradient(#0006,#0008),url(" + load("om3_wall", "") + ") center/cover" : THEMES[name].bg;
 
 let chats = load("om3_chats", []);
-const cfg = load("om3_cfg", {model:"wild", theme:"Горы", snow:true, fs:16});
+const cfg = load("om3_cfg", {model: window.claude?.use ? "wild" : "std", theme:"Горы", snow:true, fs:16});
 const fresh = () => ({id: Date.now(), title:"Новый чат", messages:[]});
 if (!chats.length) chats = [fresh()];
 let current = chats[0], busy = false, abort = null, sample = null;
 const inClaude = !!window.claude?.use;
 const ready = inClaude ? window.claude.use("sample").then(s => sample = s) : Promise.resolve();
 const API = "https://openrouter.ai/api/v1";
+// Модель прямо в телефоне: без ключа и регистрации
+let local = null, localId = "", worker = null;
+const status = t => $("status").textContent = t;
+async function onGpu(messages, {signal, onText, maxTokens}){
+  const adapter = await navigator.gpu?.requestAdapter();
+  if (!adapter) throw new Error("no-gpu");
+  const id = (cfg.size || "Qwen2.5-1.5B-Instruct") + (adapter.features.has("shader-f16") ? "-q4f16_1-MLC" : "-q4f32_1-MLC");
+  if (localId !== id) {
+    const webllm = await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm");
+    if (local) await local.unload();
+    localId = "";
+    local = await webllm.CreateMLCEngine(id, {initProgressCallback: p => status("Загрузка модели: " + Math.round(p.progress * 100) + "%")});
+    localId = id;
+  }
+  status("");
+  if (signal?.aborted) return {text:""};
+  const stop = () => local.interruptGenerate();
+  signal?.addEventListener("abort", stop);
+  let text = "";
+  try {
+    const stream = await local.chat.completions.create({messages, stream:true, max_tokens: maxTokens || 1024});
+    for await (const chunk of stream) {
+      const piece = chunk.choices[0]?.delta?.content;
+      if (piece) { text += piece; onText?.({text, delta:piece}); }
+    }
+  } finally { signal?.removeEventListener("abort", stop); }
+  return {text};
+}
+// запасной вариант на процессоре, если нет WebGPU
+const workerCode = `
+import {pipeline, TextStreamer, InterruptableStoppingCriteria} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1";
+let generator;
+const stopper = new InterruptableStoppingCriteria();
+onmessage = async ({data}) => {
+  if (data.stop) return stopper.interrupt();
+  try {
+    generator ??= await pipeline("text-generation", "onnx-community/Qwen2.5-0.5B-Instruct", {dtype:"q4", device:"wasm",
+      progress_callback: p => { if (p.status === "progress") postMessage({status:"Загрузка модели: " + Math.round(p.progress) + "%"}); }});
+    stopper.reset();
+    postMessage({status:"Думаю на процессоре, это небыстро…"});
+    const streamer = new TextStreamer(generator.tokenizer, {skip_prompt:true, skip_special_tokens:true, callback_function: piece => postMessage({piece})});
+    await generator(data.messages, {max_new_tokens:512, do_sample:false, repetition_penalty:1.1, streamer, stopping_criteria: stopper});
+    postMessage({done:true});
+  } catch (e) { postMessage({error:String(e.message || e)}); }
+};`;
+function onCpu(messages, {signal, onText}){
+  worker ??= new Worker(URL.createObjectURL(new Blob([workerCode], {type:"text/javascript"})), {type:"module"});
+  return new Promise((resolve, reject) => {
+    let text = "";
+    const stop = () => worker.postMessage({stop:true});
+    signal?.addEventListener("abort", stop);
+    const fail = message => { signal?.removeEventListener("abort", stop); worker.terminate(); worker = null; reject({message, text}); };
+    worker.onerror = () => fail("Модель не загрузилась. Проверь интернет.");
+    worker.onmessage = ({data}) => {
+      if (data.error) fail("Этот телефон не потянул модель: " + data.error);
+      else if (data.done) { signal?.removeEventListener("abort", stop); status(""); resolve({text}); }
+      else if (data.status) status(data.status);
+      else { text += data.piece; onText?.({text, delta:data.piece}); }
+    };
+    worker.postMessage({messages});
+  });
+}
+async function onPhone(messages, opts = {}){
+  if (opts.images?.length) throw {message:"Модель в телефоне не видит фото и видео. Для этого нужен ключ OpenRouter."};
+  const first = messages[0];
+  const list = messages.length > 9 ? [first, ...messages.slice(-7)] : messages;
+  let got = false;
+  try {
+    return await onGpu(list, {...opts, onText: u => { got = true; opts.onText?.(u); }});
+  } catch (err) {
+    if (got || opts.signal?.aborted) throw err;
+    local = null; localId = "";
+    return onCpu(list, opts);
+  }
+}
+
 async function openRouter(messages, {signal, onText, images, maxTokens} = {}){
   if (!cfg.key) { open("sheet"); throw {message:"Вставь ключ OpenRouter в меню модели."}; }
   const list = messages.map(m => ({...m}));
@@ -400,7 +478,7 @@ function render(){
   $("chat").textContent = "";
   if (!current.messages.length) {
     const box = make("div", "empty");
-    box.append(make("div", "orb"), make("div", "logo", "OpenMind"), make("div", "", "Напиши или пришли фото/видео"));
+    box.append(make("div", "orb"), make("div", "logo", "OpenMind"), make("div", "", inClaude || cfg.key ? "Напиши или пришли фото/видео" : "Напиши. Без ключа и регистрации"));
     $("chat").append(box);
   }
   current.messages.forEach((m, i) => bubble(m, i === current.messages.length - 1));
@@ -420,6 +498,8 @@ function settings(){
     b.append(make("small", "", m.info)); $("models").append(b);
   });
   $("keyBox").hidden = inClaude;
+  $("attach").style.display = inClaude || cfg.key ? "" : "none";
+  $("size").value = cfg.size || "Qwen2.5-1.5B-Instruct";
   $("key").value = cfg.key || "";
   $("engine").value = cfg.engines?.[cfg.model] || "";
   $("themes").textContent = "";
@@ -452,7 +532,7 @@ async function send(){
   abort = new AbortController();
   try {
     await ready;
-    if (!inClaude) sample = openRouter;
+    if (!inClaude) sample = cfg.key ? openRouter : onPhone;
     if (!sample) throw {message:"Здесь ИИ недоступен. Открой OpenMind по ссылке внутри Claude."};
     const images = files.get(chat.id);
     const res = await sample(prompts(), {...(images && {images}), signal: abort.signal, cache:false, modelTier: MODELS[cfg.model].tier, onText: ({text}) => {
@@ -625,7 +705,8 @@ async function loadEngines(){
     $("engine").value = cfg.engines?.[cfg.model] || "";
   } catch {}
 }
-$("key").onchange = () => { cfg.key = $("key").value.trim(); save(); $("status").textContent = ""; };
+$("key").onchange = () => { cfg.key = $("key").value.trim(); save(); $("status").textContent = ""; settings(); };
+$("size").onchange = () => { cfg.size = $("size").value; save(); };
 $("engine").onchange = () => { cfg.engines = {...cfg.engines, [cfg.model]: $("engine").value}; save(); };
 settings(); render(); loadEngines();
 </script>
