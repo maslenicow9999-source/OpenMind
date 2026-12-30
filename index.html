@@ -194,11 +194,8 @@
 <div class="drawer" id="sheet">
   <b>Модель</b><div id="models" style="display:contents"></div>
   <div id="keyBox"><b>Модель в телефоне (без ключа)</b>
-    <select id="size"><option value="Qwen2.5-1.5B-Instruct">Умнее, около 1 ГБ</option><option value="Qwen2.5-0.5B-Instruct">Лёгкая и слабее</option></select>
-    <b>Ключ OpenRouter (не обязательно)</b>
-    <input type="password" id="key" placeholder="sk-or-..." autocomplete="off">
-    <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Получить ключ</a>
-    <b>Бесплатная модель для режима с ключом</b><select id="engine"><option value="">Авто (бесплатный)</option></select></div>
+    <select id="size"><option value="Qwen2.5-0.5B-Instruct">Лёгкая и быстрая</option><option value="Qwen2.5-1.5B-Instruct">Умнее, около 1 ГБ</option></select>
+</div>
   <b>Обои</b><div id="themes"></div><input type="file" id="wallFile" accept="image/*" class="vh">
   <b>Вид</b><div class="line"><button id="snowBtn"></button><button id="fsDown">А−</button><button id="fsUp">А+</button></div>
 </div>
@@ -233,22 +230,29 @@ if (!chats.length) chats = [fresh()];
 let current = chats[0], busy = false, abort = null, sample = null;
 const inClaude = !!window.claude?.use;
 const ready = inClaude ? window.claude.use("sample").then(s => sample = s) : Promise.resolve();
-const API = "https://openrouter.ai/api/v1";
 // Модель прямо в телефоне: без ключа и регистрации
 let local = null, localId = "", worker = null;
 const status = t => $("status").textContent = t;
-async function onGpu(messages, {signal, onText, maxTokens}){
+// счётчик: чтобы было видно, что загрузка идёт, и где она встала
+function watch(){
+  const start = Date.now();
+  let step = "Запускаю модель…", since = start;
+  const show = () => status(step + " (" + Math.round((Date.now() - start) / 1000) + " с)" + (Date.now() - since > 60000 ? ". Давно без изменений: проверь интернет или пришли скриншот." : ""));
+  const timer = setInterval(show, 1000); show();
+  return {set(t){ if (t !== step) { step = t; since = Date.now(); show(); } }, stop(){ clearInterval(timer); status(""); }};
+}
+async function onGpu(messages, {signal, onText, maxTokens, note}){
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter) throw new Error("no-gpu");
-  const id = (cfg.size || "Qwen2.5-1.5B-Instruct") + (adapter.features.has("shader-f16") ? "-q4f16_1-MLC" : "-q4f32_1-MLC");
+  const id = (cfg.size || "Qwen2.5-0.5B-Instruct") + (adapter.features.has("shader-f16") ? "-q4f16_1-MLC" : "-q4f32_1-MLC");
   if (localId !== id) {
     const webllm = await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm");
     if (local) await local.unload();
     localId = "";
-    local = await webllm.CreateMLCEngine(id, {initProgressCallback: p => status("Загрузка модели: " + Math.round(p.progress * 100) + "%")});
+    local = await webllm.CreateMLCEngine(id, {initProgressCallback: p => note("Загрузка модели: " + Math.round(p.progress * 100) + "%")});
     localId = id;
   }
-  status("");
+  note("Думаю…");
   if (signal?.aborted) return {text:""};
   const stop = () => local.interruptGenerate();
   signal?.addEventListener("abort", stop);
@@ -279,25 +283,30 @@ onmessage = async ({data}) => {
     postMessage({done:true});
   } catch (e) { postMessage({error:String(e.message || e)}); }
 };`;
-function onCpu(messages, {signal, onText}){
+function onCpu(messages, {signal, onText, note}){
   worker ??= new Worker(URL.createObjectURL(new Blob([workerCode], {type:"text/javascript"})), {type:"module"});
   return new Promise((resolve, reject) => {
     let text = "";
-    const stop = () => worker.postMessage({stop:true});
+    const stop = () => { worker?.terminate(); worker = null; resolve({text}); };
     signal?.addEventListener("abort", stop);
     const fail = message => { signal?.removeEventListener("abort", stop); worker.terminate(); worker = null; reject({message, text}); };
     worker.onerror = () => fail("Модель не загрузилась. Проверь интернет.");
     worker.onmessage = ({data}) => {
       if (data.error) fail("Этот телефон не потянул модель: " + data.error);
-      else if (data.done) { signal?.removeEventListener("abort", stop); status(""); resolve({text}); }
-      else if (data.status) status(data.status);
+      else if (data.done) { signal?.removeEventListener("abort", stop); resolve({text}); }
+      else if (data.status) note(data.status);
       else { text += data.piece; onText?.({text, delta:data.piece}); }
     };
     worker.postMessage({messages});
   });
 }
 async function onPhone(messages, opts = {}){
-  if (opts.images?.length) throw {message:"Модель в телефоне не видит фото и видео. Для этого нужен ключ OpenRouter."};
+  const w = watch();
+  try { return await phone(messages, {...opts, note: w.set, onText: u => { w.stop(); opts.onText?.(u); }}); }
+  finally { w.stop(); }
+}
+async function phone(messages, opts){
+  if (opts.images?.length) throw {message:"Модель в телефоне не видит фото и видео. "};
   const first = messages[0];
   const list = messages.length > 9 ? [first, ...messages.slice(-7)] : messages;
   let got = false;
@@ -310,39 +319,7 @@ async function onPhone(messages, opts = {}){
   }
 }
 
-async function openRouter(messages, {signal, onText, images, maxTokens} = {}){
-  if (!cfg.key) { open("sheet"); throw {message:"Вставь ключ OpenRouter в меню модели."}; }
-  const list = messages.map(m => ({...m}));
-  if (images?.length) {
-    const last = list[list.length - 1];
-    last.content = [{type:"text", text:last.content}, ...await Promise.all(images.map(async b => ({type:"image_url", image_url:{url: await dataUrl(b)}})))];
-  }
-  const picked = !images?.length && cfg.engines?.[cfg.model];
-  const res = await fetch(API + "/chat/completions", {method:"POST", signal,
-    headers:{Authorization:"Bearer " + cfg.key, "Content-Type":"application/json", "X-Title":"OpenMind"},
-    body: JSON.stringify({model: picked || "openrouter/free", messages:list, stream:true, ...(maxTokens && {max_tokens:maxTokens})})});
-  if (!res.ok) {
-    const why = {401:"Ключ не подходит. Проверь его.", 402:"Эта модель платная или на счёте минус.", 429:"Бесплатный лимит исчерпан, подожди."}[res.status];
-    throw {message: why || "Сервер ответил " + res.status + ". Попробуй другой движок в меню."};
-  }
-  const reader = res.body.getReader(), decoder = new TextDecoder();
-  let buffer = "", text = "";
-  for (;;) {
-    const {done, value} = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, {stream:true});
-    const lines = buffer.split("\n"); buffer = lines.pop();
-    for (const line of lines) {
-      if (!line.startsWith("data: ") || line.includes("[DONE]")) continue;
-      const data = JSON.parse(line.slice(6));
-      if (data.error) throw {message:data.error.message, text};
-      const piece = data.choices?.[0]?.delta?.content;
-      if (piece) { text += piece; onText?.({text, delta:piece}); }
-    }
-  }
-  if (!text) throw {message:"Модель прислала пустой ответ, нажми «Повторить»."};
-  return {text};
-}
+
 
 function copy(text, btn){
   const label = btn.textContent;
@@ -478,7 +455,7 @@ function render(){
   $("chat").textContent = "";
   if (!current.messages.length) {
     const box = make("div", "empty");
-    box.append(make("div", "orb"), make("div", "logo", "OpenMind"), make("div", "", inClaude || cfg.key ? "Напиши или пришли фото/видео" : "Напиши. Без ключа и регистрации"));
+    box.append(make("div", "orb"), make("div", "logo", "OpenMind"), make("div", "", inClaude ? "Напиши или пришли фото/видео" : "Напиши. Без ключа и регистрации"));
     $("chat").append(box);
   }
   current.messages.forEach((m, i) => bubble(m, i === current.messages.length - 1));
@@ -498,10 +475,8 @@ function settings(){
     b.append(make("small", "", m.info)); $("models").append(b);
   });
   $("keyBox").hidden = inClaude;
-  $("attach").style.display = inClaude || cfg.key ? "" : "none";
-  $("size").value = cfg.size || "Qwen2.5-1.5B-Instruct";
-  $("key").value = cfg.key || "";
-  $("engine").value = cfg.engines?.[cfg.model] || "";
+  $("attach").style.display = inClaude ? "" : "none";
+  $("size").value = cfg.size || "Qwen2.5-0.5B-Instruct";
   $("themes").textContent = "";
   Object.keys(THEMES).forEach(t => {
     const b = button(t, "wall" + (t === cfg.theme ? " on" : ""), () => { cfg.theme = t; save(); settings(); });
@@ -532,7 +507,7 @@ async function send(){
   abort = new AbortController();
   try {
     await ready;
-    if (!inClaude) sample = cfg.key ? openRouter : onPhone;
+    if (!inClaude) sample = onPhone;
     if (!sample) throw {message:"Здесь ИИ недоступен. Открой OpenMind по ссылке внутри Claude."};
     const images = files.get(chat.id);
     const res = await sample(prompts(), {...(images && {images}), signal: abort.signal, cache:false, modelTier: MODELS[cfg.model].tier, onText: ({text}) => {
@@ -555,10 +530,10 @@ async function describe(item){
   let what = "";
   try {
     await ready;
-    const ask = inClaude ? sample : (cfg.key ? openRouter : null);
+    const ask = inClaude ? sample : null;
     if (ask) what = (await ask([{role:"user", content:"Назови по-русски в 3-8 словах, что на картинке. Только подпись, без вступления."}], {images:[item.images[0]], cache:false})).text.trim().slice(0, 90);
   } catch {}
-  item.what = what || (inClaude || cfg.key ? "Не получилось распознать, но отправить можно" : "Вставь ключ в меню, чтобы появилась подпись");
+  item.what = what || "Не получилось распознать, но отправить можно";
   if (pending === item) showPending();
 }
 function showPending(){
@@ -697,18 +672,9 @@ const flakes = Array.from({length:80}, () => ({x:Math.random(), y:Math.random(),
   }
   requestAnimationFrame(fall);
 })();
-async function loadEngines(){
-  if (inClaude) return;
-  try {
-    const {data} = await (await fetch(API + "/models")).json();
-    data.filter(m => m.id.endsWith(":free")).sort((a, b) => a.name.localeCompare(b.name)).forEach(m => { const o = make("option", "", m.name); o.value = m.id; $("engine").append(o); });
-    $("engine").value = cfg.engines?.[cfg.model] || "";
-  } catch {}
-}
-$("key").onchange = () => { cfg.key = $("key").value.trim(); save(); $("status").textContent = ""; settings(); };
 $("size").onchange = () => { cfg.size = $("size").value; save(); };
-$("engine").onchange = () => { cfg.engines = {...cfg.engines, [cfg.model]: $("engine").value}; save(); };
-settings(); render(); loadEngines();
+delete cfg.key; delete cfg.engines; save();
+settings(); render();
 </script>
 </body>
 </html>
